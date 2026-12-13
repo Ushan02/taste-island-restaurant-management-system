@@ -71,29 +71,49 @@ public class AuthServiceImpl implements AuthService {
         );
     }
 
+
     @Override
     public LoginResponse loginCustomer(LoginRequest request) {
 
-        String identifier =
-                request.getIdentifier()
-                        .trim();
+        String identifier = request.getIdentifier().trim();
 
-        Customer customer =
-                customerRepository
-                        .findByPhone(identifier)
-                        .or(() ->
-                                customerRepository.findByEmail(
-                                        identifier.toLowerCase()
-                                )
-                        )
-                        .orElseThrow(() ->
-                                new BadCredentialsException(
-                                        INVALID_CREDENTIALS
-                                )
-                        );
+        Customer customer;
 
-        AuthAccount account =
-                customer.getAuthAccount();
+        if (identifier.startsWith("+94")
+                || identifier.matches("^07\\d{8}$")) {
+
+            String phone = identifier;
+
+            if (phone.matches("^07\\d{8}$")) {
+                phone = "+94" + phone.substring(1);
+            }
+
+            if (!phone.matches("^\\+947\\d{8}$")) {
+                throw new BadCredentialsException(
+                        INVALID_CREDENTIALS
+                );
+            }
+
+            customer = customerRepository
+                    .findByPhone(phone)
+                    .orElseThrow(() ->
+                            new BadCredentialsException(
+                                    INVALID_CREDENTIALS
+                            )
+                    );
+
+        } else {
+
+            customer = customerRepository
+                    .findByEmail(identifier.toLowerCase())
+                    .orElseThrow(() ->
+                            new BadCredentialsException(
+                                    INVALID_CREDENTIALS
+                            )
+                    );
+        }
+
+        AuthAccount account = customer.getAuthAccount();
 
         return authenticate(
                 account,
@@ -101,6 +121,7 @@ public class AuthServiceImpl implements AuthService {
                 null
         );
     }
+
 
     private LoginResponse authenticate(
             AuthAccount account,

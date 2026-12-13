@@ -24,4 +24,6 @@ public interface CustomerService {
             Long accountId,
             CustomerPasswordChangeRequest request
     );
+
+    CustomerResponse getCustomerByPhone(String phone);
 }
