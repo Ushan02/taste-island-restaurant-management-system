@@ -16,12 +16,14 @@ public class CustomerUpdateRequest {
     @Size(max = 60, message = "Last name must not exceed 60 characters")
     private String lastName;
 
+
     @NotBlank(message = "Phone number is required")
     @Pattern(
-            regexp = "^0[0-9]{9}$",
-            message = "Phone number must contain 10 digits and start with 0"
+            regexp = "^\\+947\\d{8}$",
+            message = "Phone number must be in +947XXXXXXXX format"
     )
     private String phone;
+
 
     @NotBlank(message = "Email is required")
     @Email(message = "Email must be valid")

@@ -12,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import com.rasahub.auth_people_service.dto.customer.PosCustomerLookupRequest;
+import com.rasahub.auth_people_service.dto.customer.PosCustomerLookupResponse;
 
 @RestController
 @RequestMapping("/api/v1/customers")
@@ -84,4 +86,34 @@ public class CustomerController {
                 .noContent()
                 .build();
     }
+
+    @PostMapping("/pos/lookup")
+    @PreAuthorize(
+            "hasAnyRole('CASHIER', 'BRANCH_MANAGER', " +
+                    "'MAIN_OFFICE_MANAGER', 'OWNER')"
+    )
+    public ResponseEntity<PosCustomerLookupResponse> lookupCustomerForPos(
+            @Valid @RequestBody PosCustomerLookupRequest request
+    ) {
+
+        CustomerResponse customer =
+                customerService.getCustomerByPhone(
+                        request.phone()
+                );
+
+        String fullName = (
+                customer.getFirstName() + " " +
+                        customer.getLastName()
+        ).trim();
+
+        PosCustomerLookupResponse response =
+                new PosCustomerLookupResponse(
+                        customer.getId(),
+                        fullName,
+                        customer.getPhone()
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
 }

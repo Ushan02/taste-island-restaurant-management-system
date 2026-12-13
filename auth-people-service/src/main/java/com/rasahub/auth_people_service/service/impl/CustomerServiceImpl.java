@@ -45,8 +45,7 @@ public class CustomerServiceImpl implements CustomerService {
         String lastName =
                 request.getLastName().trim();
 
-        String phone =
-                request.getPhone().trim();
+        String phone = normalizePhone(request.getPhone());
 
         String email =
                 request.getEmail()
@@ -127,8 +126,7 @@ public class CustomerServiceImpl implements CustomerService {
         String lastName =
                 request.getLastName().trim();
 
-        String phone =
-                request.getPhone().trim();
+        String phone = normalizePhone(request.getPhone());
 
         String email =
                 request.getEmail()
@@ -246,4 +244,51 @@ public class CustomerServiceImpl implements CustomerService {
                 customer.getAuthAccount() != null
         );
     }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerResponse getCustomerByPhone(String phone) {
+
+        if (phone == null ||
+                !phone.matches("^\\+947\\d{8}$")) {
+
+            throw new IllegalArgumentException(
+                    "Phone number must be in +947XXXXXXXX format"
+            );
+        }
+
+        Customer customer = customerRepository
+                .findByPhone(phone)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Customer not found"
+                        )
+                );
+
+        return toResponse(customer);
+    }
+
+
+
+    private String normalizePhone(String phone) {
+
+        if (phone == null || phone.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Phone number is required"
+            );
+        }
+
+        String normalizedPhone = phone.trim();
+
+        if (!normalizedPhone.matches("^\\+947\\d{8}$")) {
+            throw new IllegalArgumentException(
+                    "Phone number must be in +947XXXXXXXX format"
+            );
+        }
+
+        return normalizedPhone;
+    }
+
+
 }
