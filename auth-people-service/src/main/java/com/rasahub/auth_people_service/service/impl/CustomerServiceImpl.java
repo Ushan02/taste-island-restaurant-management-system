@@ -15,6 +15,7 @@ import com.rasahub.auth_people_service.service.CustomerService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.rasahub.auth_people_service.dto.customer.PosCustomerCreateRequest;
 
 @Service
 public class CustomerServiceImpl implements CustomerService {
@@ -48,11 +49,14 @@ public class CustomerServiceImpl implements CustomerService {
         String phone = normalizePhone(request.getPhone());
 
         String email =
-                request.getEmail()
+                request.getEmail() == null ||
+                        request.getEmail().isBlank()
+                        ? null
+                        : request.getEmail()
                         .trim()
-                        .toLowerCase();
+                        .toLowerCase(java.util.Locale.ROOT);
 
-        if (customerRepository.existsByEmail(email)) {
+        if (email != null && customerRepository.existsByEmail(email)) {
             throw new BusinessRuleException(
                     "A customer with this email already exists"
             );
@@ -99,6 +103,54 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional
+    public CustomerResponse createPosCustomer(
+            PosCustomerCreateRequest request
+    ) {
+
+        String firstName = request.getFirstName().trim();
+
+        String lastName = request.getLastName().trim();
+
+        String phone = normalizePhone(request.getPhone());
+
+        String email =
+                request.getEmail() == null ||
+                        request.getEmail().isBlank()
+                        ? null
+                        : request.getEmail()
+                        .trim()
+                        .toLowerCase(java.util.Locale.ROOT);
+
+        if (customerRepository.existsByPhone(phone)) {
+            throw new BusinessRuleException(
+                    "A customer with this phone number already exists"
+            );
+        }
+
+        if (email != null && customerRepository.existsByEmail(email)) {
+            throw new BusinessRuleException(
+                    "A customer with this email already exists"
+            );
+        }
+
+        Customer customer =
+                new Customer(
+                        firstName,
+                        lastName,
+                        phone,
+                        email
+                );
+
+        customer.setMarketingConsent(false);
+
+        Customer savedCustomer =
+                customerRepository.save(customer);
+
+        return toResponse(savedCustomer);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public CustomerResponse getMyProfile(
             Long accountId
@@ -129,11 +181,15 @@ public class CustomerServiceImpl implements CustomerService {
         String phone = normalizePhone(request.getPhone());
 
         String email =
-                request.getEmail()
+                request.getEmail() == null
+                        ? customer.getEmail()
+                        : request.getEmail().isBlank()
+                        ? null
+                        : request.getEmail()
                         .trim()
-                        .toLowerCase();
+                        .toLowerCase(java.util.Locale.ROOT);
 
-        if (customerRepository.existsByEmailAndIdNot(
+        if (email != null && customerRepository.existsByEmailAndIdNot(
                 email,
                 customer.getId()
         )) {
