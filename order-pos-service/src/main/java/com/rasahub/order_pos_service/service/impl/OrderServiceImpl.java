@@ -11,14 +11,17 @@ import com.rasahub.order_pos_service.enums.OrderType;
 import com.rasahub.order_pos_service.repository.OrderItemRepository;
 import com.rasahub.order_pos_service.repository.OrderRepository;
 import com.rasahub.order_pos_service.service.OrderService;
-
+import com.rasahub.order_pos_service.integration.auth.AuthCustomerClient;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-
+import com.rasahub.order_pos_service.integration.auth.dto.AuthCustomerResponse;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import com.rasahub.order_pos_service.integration.auth.dto.AuthCustomerResponse;
+import java.util.Optional;
 import java.util.List;
+import com.rasahub.order_pos_service.enums.CustomerType;
 
 @Service
 @RequiredArgsConstructor
@@ -26,11 +29,39 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final AuthCustomerClient authCustomerClient;
 
     @Override
-    public OrderResponse createOrder(CreateOrderRequest request) {
+    public OrderResponse createOrder(
+            CreateOrderRequest request,
+            String staffJwt
+    ) {
 
         validateCreateOrderRequest(request);
+        Optional<AuthCustomerResponse> customer =
+                resolveCustomer(request, staffJwt);
+
+        if (customer.isPresent()) {
+            AuthCustomerResponse existingCustomer = customer.get();
+            Long customerId = existingCustomer.customerId();
+            String customerName = existingCustomer.customerName();
+            String customerPhone = existingCustomer.phone();
+            CustomerType customerType = CustomerType.REGISTERED;
+        }
+
+        else {
+            if (request.customerName() == null ||
+                    request.customerName().isBlank()) {
+
+                throw new IllegalArgumentException(
+                        "Customer name is required for new customers"
+                );
+            }
+
+            throw new UnsupportedOperationException(
+                    "New customer registration is not implemented yet"
+            );
+        }
 
         // Customer and product integration will be added next.
         throw new UnsupportedOperationException(
@@ -158,6 +189,22 @@ public class OrderServiceImpl implements OrderService {
                 );
             }
         }
+    }
+
+    private Optional<AuthCustomerResponse> resolveCustomer(
+            CreateOrderRequest request,
+            String staffJwt
+    ) {
+        if (request.channel() != OrderChannel.POS) {
+            throw new IllegalArgumentException(
+                    "This customer lookup is only available for POS orders"
+            );
+        }
+
+        return authCustomerClient.findCustomerByPhone(
+                request.customerPhone(),
+                staffJwt
+        );
     }
 
     @Override
