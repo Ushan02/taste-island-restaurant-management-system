@@ -41,27 +41,34 @@ public class OrderServiceImpl implements OrderService {
         Optional<AuthCustomerResponse> customer =
                 resolveCustomer(request, staffJwt);
 
+        AuthCustomerResponse resolvedCustomer;
+        CustomerType customerType;
+
         if (customer.isPresent()) {
-            AuthCustomerResponse existingCustomer = customer.get();
-            Long customerId = existingCustomer.customerId();
-            String customerName = existingCustomer.customerName();
-            String customerPhone = existingCustomer.phone();
-            CustomerType customerType = CustomerType.REGISTERED;
-        }
 
-        else {
-            if (request.customerName() == null ||
-                    request.customerName().isBlank()) {
+            resolvedCustomer = customer.get();
+            customerType = CustomerType.REGISTERED;
 
-                throw new IllegalArgumentException(
-                        "Customer name is required for new customers"
-                );
-            }
+        } else {
 
-            throw new UnsupportedOperationException(
-                    "New customer registration is not implemented yet"
+            String[] names = splitCustomerName(
+                    request.customerName()
             );
+
+            resolvedCustomer = authCustomerClient.registerPosCustomer(
+                    names[0],
+                    names[1],
+                    request.customerPhone(),
+                    null,
+                    staffJwt
+            );
+
+            customerType = CustomerType.NEW;
         }
+
+        Long customerId = resolvedCustomer.customerId();
+        String customerName = resolvedCustomer.customerName();
+        String customerPhone = resolvedCustomer.phone();
 
         // Customer and product integration will be added next.
         throw new UnsupportedOperationException(
@@ -205,6 +212,25 @@ public class OrderServiceImpl implements OrderService {
                 request.customerPhone(),
                 staffJwt
         );
+    }
+
+    private String[] splitCustomerName(String customerName) {
+
+        if (customerName == null || customerName.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Customer name is required"
+            );
+        }
+
+        String[] names = customerName.trim().split("\\s+", 2);
+
+        if (names.length < 2) {
+            throw new IllegalArgumentException(
+                    "First name and last name are required"
+            );
+        }
+
+        return names;
     }
 
     @Override
