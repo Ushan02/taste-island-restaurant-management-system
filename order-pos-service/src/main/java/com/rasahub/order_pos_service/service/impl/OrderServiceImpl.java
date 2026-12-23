@@ -14,14 +14,18 @@ import com.rasahub.order_pos_service.integration.inventory.ProductInventoryClien
 import com.rasahub.order_pos_service.integration.inventory.dto.ProductVariantResponse;
 import com.rasahub.order_pos_service.repository.OrderItemRepository;
 import com.rasahub.order_pos_service.repository.OrderRepository;
+import com.rasahub.order_pos_service.service.DailyOrderNumberService;
 import com.rasahub.order_pos_service.service.OrderPricingService;
 import com.rasahub.order_pos_service.service.OrderService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -30,11 +34,16 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
+    private static final ZoneId BUSINESS_ZONE =
+            ZoneId.of("Asia/Colombo");
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final AuthCustomerClient authCustomerClient;
     private final ProductInventoryClient productInventoryClient;
     private final OrderPricingService orderPricingService;
+    private final DailyOrderNumberService dailyOrderNumberService;
+    private final TransactionTemplate transactionTemplate;
 
 
     private record ValidatedOrderItem(
@@ -128,12 +137,22 @@ public class OrderServiceImpl implements OrderService {
 
         String customerPhone = resolvedCustomer.phone();
 
-        // Order number generation and persistence
-        // will be implemented next.
+        return transactionTemplate.execute(transactionStatus -> {
 
-        throw new UnsupportedOperationException(
-                "Order creation is not implemented yet"
-        );
+            LocalDate businessDate = getBusinessDate();
+
+            int orderNumber =
+                    dailyOrderNumberService.generateNextOrderNumber(
+                            request.branchId(),
+                            businessDate
+                    );
+
+            // Order persistence will be implemented next.
+
+            throw new UnsupportedOperationException(
+                    "Order creation is not implemented yet"
+            );
+        });
     }
 
 
@@ -388,6 +407,12 @@ public class OrderServiceImpl implements OrderService {
                 deliveryFee,
                 grandTotal
         );
+    }
+
+
+    private LocalDate getBusinessDate() {
+
+        return LocalDate.now(BUSINESS_ZONE);
     }
 
 
