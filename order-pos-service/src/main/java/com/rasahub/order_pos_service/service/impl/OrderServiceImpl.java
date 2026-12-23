@@ -1,4 +1,3 @@
-
 package com.rasahub.order_pos_service.service.impl;
 
 import com.rasahub.order_pos_service.dto.request.CreateOrderRequest;
@@ -6,22 +5,26 @@ import com.rasahub.order_pos_service.dto.request.OrderItemRequest;
 import com.rasahub.order_pos_service.dto.response.OrderResponse;
 import com.rasahub.order_pos_service.entity.Order;
 import com.rasahub.order_pos_service.entity.OrderItem;
+import com.rasahub.order_pos_service.enums.CustomerType;
 import com.rasahub.order_pos_service.enums.OrderChannel;
 import com.rasahub.order_pos_service.enums.OrderType;
+import com.rasahub.order_pos_service.integration.auth.AuthCustomerClient;
+import com.rasahub.order_pos_service.integration.auth.dto.AuthCustomerResponse;
+import com.rasahub.order_pos_service.integration.inventory.ProductInventoryClient;
+import com.rasahub.order_pos_service.integration.inventory.dto.ProductVariantResponse;
 import com.rasahub.order_pos_service.repository.OrderItemRepository;
 import com.rasahub.order_pos_service.repository.OrderRepository;
+import com.rasahub.order_pos_service.service.OrderPricingService;
 import com.rasahub.order_pos_service.service.OrderService;
-import com.rasahub.order_pos_service.integration.auth.AuthCustomerClient;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import com.rasahub.order_pos_service.integration.auth.dto.AuthCustomerResponse;
-import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.rasahub.order_pos_service.integration.auth.dto.AuthCustomerResponse;
-import java.util.Optional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
-import com.rasahub.order_pos_service.enums.CustomerType;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +33,39 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final AuthCustomerClient authCustomerClient;
+    private final ProductInventoryClient productInventoryClient;
+    private final OrderPricingService orderPricingService;
+
+
+    private record ValidatedOrderItem(
+            Long productId,
+            ProductVariantResponse variant,
+            Integer quantity
+    ) {
+    }
+
+
+    private record PricedOrderItem(
+            Long productId,
+            ProductVariantResponse variant,
+            Integer quantity,
+            BigDecimal originalUnitPrice,
+            BigDecimal discountAmount,
+            BigDecimal finalUnitPrice,
+            BigDecimal lineTotal
+    ) {
+    }
+
+
+    private record OrderPricingResult(
+            List<PricedOrderItem> items,
+            BigDecimal subtotal,
+            BigDecimal discountTotal,
+            BigDecimal deliveryFee,
+            BigDecimal grandTotal
+    ) {
+    }
+
 
     @Override
     public OrderResponse createOrder(
@@ -38,8 +74,27 @@ public class OrderServiceImpl implements OrderService {
     ) {
 
         validateCreateOrderRequest(request);
+
         Optional<AuthCustomerResponse> customer =
                 resolveCustomer(request, staffJwt);
+
+        List<ValidatedOrderItem> validatedItems =
+                resolveOrderItems(request, staffJwt);
+
+        // Delivery fee integration will be implemented later.
+        if (request.orderType() == OrderType.DELIVERY) {
+            throw new UnsupportedOperationException(
+                    "Delivery fee calculation is not implemented yet"
+            );
+        }
+
+        BigDecimal deliveryFee = BigDecimal.ZERO;
+
+        OrderPricingResult pricingResult =
+                calculateOrderPricing(
+                        validatedItems,
+                        deliveryFee
+                );
 
         AuthCustomerResponse resolvedCustomer;
         CustomerType customerType;
@@ -47,6 +102,7 @@ public class OrderServiceImpl implements OrderService {
         if (customer.isPresent()) {
 
             resolvedCustomer = customer.get();
+
             customerType = CustomerType.REGISTERED;
 
         } else {
@@ -67,14 +123,19 @@ public class OrderServiceImpl implements OrderService {
         }
 
         Long customerId = resolvedCustomer.customerId();
+
         String customerName = resolvedCustomer.customerName();
+
         String customerPhone = resolvedCustomer.phone();
 
-        // Customer and product integration will be added next.
+        // Order number generation and persistence
+        // will be implemented next.
+
         throw new UnsupportedOperationException(
                 "Order creation is not implemented yet"
         );
     }
+
 
     private void validateCreateOrderRequest(
             CreateOrderRequest request
@@ -149,10 +210,10 @@ public class OrderServiceImpl implements OrderService {
                 );
             }
 
-            if (item.variantId() != null
-                    && item.variantId() <= 0) {
+            if (item.variantId() == null
+                    || item.variantId() <= 0) {
                 throw new IllegalArgumentException(
-                        "Variant ID must be positive"
+                        "Valid variant ID is required"
                 );
             }
 
@@ -198,10 +259,12 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+
     private Optional<AuthCustomerResponse> resolveCustomer(
             CreateOrderRequest request,
             String staffJwt
     ) {
+
         if (request.channel() != OrderChannel.POS) {
             throw new IllegalArgumentException(
                     "This customer lookup is only available for POS orders"
@@ -214,7 +277,123 @@ public class OrderServiceImpl implements OrderService {
         );
     }
 
-    private String[] splitCustomerName(String customerName) {
+
+    private List<ValidatedOrderItem> resolveOrderItems(
+            CreateOrderRequest request,
+            String staffJwt
+    ) {
+
+        List<ValidatedOrderItem> validatedItems =
+                new ArrayList<>();
+
+        for (OrderItemRequest item : request.items()) {
+
+            ProductVariantResponse variant =
+                    productInventoryClient.getValidatedProductVariant(
+                            request.branchId(),
+                            item.productId(),
+                            item.variantId(),
+                            staffJwt
+                    );
+
+            ValidatedOrderItem validatedItem =
+                    new ValidatedOrderItem(
+                            item.productId(),
+                            variant,
+                            item.quantity()
+                    );
+
+            validatedItems.add(validatedItem);
+        }
+
+        return List.copyOf(validatedItems);
+    }
+
+
+    private OrderPricingResult calculateOrderPricing(
+            List<ValidatedOrderItem> validatedItems,
+            BigDecimal deliveryFee
+    ) {
+
+        List<PricedOrderItem> pricedItems =
+                new ArrayList<>();
+
+        List<BigDecimal> originalLineTotals =
+                new ArrayList<>();
+
+        BigDecimal discountTotal = BigDecimal.ZERO;
+
+        for (ValidatedOrderItem item : validatedItems) {
+
+            BigDecimal originalUnitPrice =
+                    item.variant().price();
+
+            // Discount integration will be implemented later.
+            BigDecimal discountPerUnit = BigDecimal.ZERO;
+
+            BigDecimal lineTotal =
+                    orderPricingService.calculateLineTotal(
+                            originalUnitPrice,
+                            discountPerUnit,
+                            item.quantity()
+                    );
+
+            BigDecimal finalUnitPrice =
+                    originalUnitPrice.subtract(discountPerUnit);
+
+            BigDecimal originalLineTotal =
+                    originalUnitPrice.multiply(
+                            BigDecimal.valueOf(item.quantity())
+                    );
+
+            BigDecimal lineDiscount =
+                    discountPerUnit.multiply(
+                            BigDecimal.valueOf(item.quantity())
+                    );
+
+            discountTotal = discountTotal.add(lineDiscount);
+
+            originalLineTotals.add(originalLineTotal);
+
+            PricedOrderItem pricedItem =
+                    new PricedOrderItem(
+                            item.productId(),
+                            item.variant(),
+                            item.quantity(),
+                            originalUnitPrice,
+                            discountPerUnit,
+                            finalUnitPrice,
+                            lineTotal
+                    );
+
+            pricedItems.add(pricedItem);
+        }
+
+        BigDecimal subtotal =
+                orderPricingService.calculateSubtotal(
+                        originalLineTotals
+                );
+
+        BigDecimal grandTotal =
+                orderPricingService.calculateGrandTotal(
+                        subtotal,
+                        discountTotal,
+                        deliveryFee
+                );
+
+        return new OrderPricingResult(
+                List.copyOf(pricedItems),
+                subtotal,
+                discountTotal,
+                deliveryFee,
+                grandTotal
+        );
+    }
+
+
+    private String[] splitCustomerName(
+            String customerName
+    ) {
 
         if (customerName == null || customerName.isBlank()) {
             throw new IllegalArgumentException(
@@ -232,6 +411,7 @@ public class OrderServiceImpl implements OrderService {
 
         return names;
     }
+
 
     @Override
     @Transactional(readOnly = true)

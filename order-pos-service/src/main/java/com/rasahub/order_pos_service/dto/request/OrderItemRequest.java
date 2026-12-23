@@ -10,6 +10,7 @@ public record OrderItemRequest(
         @Positive(message = "Product ID must be positive")
         Long productId,
 
+        @NotNull(message = "Variant ID is required")
         @Positive(message = "Variant ID must be positive")
         Long variantId,
 
