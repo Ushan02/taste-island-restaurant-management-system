@@ -5,6 +5,7 @@ import com.rasahub.order_pos_service.dto.request.OrderItemRequest;
 import com.rasahub.order_pos_service.dto.response.OrderResponse;
 import com.rasahub.order_pos_service.entity.Order;
 import com.rasahub.order_pos_service.entity.OrderItem;
+import com.rasahub.order_pos_service.entity.OrderStatusHistory;
 import com.rasahub.order_pos_service.enums.CustomerType;
 import com.rasahub.order_pos_service.enums.OrderChannel;
 import com.rasahub.order_pos_service.enums.OrderStatus;
@@ -15,6 +16,7 @@ import com.rasahub.order_pos_service.integration.inventory.ProductInventoryClien
 import com.rasahub.order_pos_service.integration.inventory.dto.ProductVariantResponse;
 import com.rasahub.order_pos_service.repository.OrderItemRepository;
 import com.rasahub.order_pos_service.repository.OrderRepository;
+import com.rasahub.order_pos_service.repository.OrderStatusHistoryRepository;
 import com.rasahub.order_pos_service.service.DailyOrderNumberService;
 import com.rasahub.order_pos_service.service.OrderPricingService;
 import com.rasahub.order_pos_service.service.OrderService;
@@ -40,6 +42,7 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final AuthCustomerClient authCustomerClient;
     private final ProductInventoryClient productInventoryClient;
     private final OrderPricingService orderPricingService;
@@ -158,10 +161,11 @@ public class OrderServiceImpl implements OrderService {
                             pricingResult.items()
                     );
 
-            // Order status history will be implemented next.
+            saveInitialOrderStatus(savedOrder);
 
-            throw new UnsupportedOperationException(
-                    "Order status history is not implemented yet"
+            return new OrderResponse(
+                    savedOrder,
+                    savedOrderItems
             );
         });
     }
@@ -521,6 +525,24 @@ public class OrderServiceImpl implements OrderService {
     }
 
 
+    private void saveInitialOrderStatus(
+            Order savedOrder
+    ) {
+
+        OrderStatusHistory history = new OrderStatusHistory();
+
+        history.setOrder(savedOrder);
+
+        history.setPreviousStatus(null);
+
+        history.setNewStatus(savedOrder.getStatus());
+
+        history.setChangedBy(savedOrder.getCreatedBy());
+
+        orderStatusHistoryRepository.save(history);
+    }
+
+
     private LocalDate getBusinessDate() {
 
         return LocalDate.now(BUSINESS_ZONE);
@@ -571,4 +593,4 @@ public class OrderServiceImpl implements OrderService {
 
         return new OrderResponse(order, items);
     }
-}0
+}
