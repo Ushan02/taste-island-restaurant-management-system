@@ -5,8 +5,10 @@ import com.rasahub.order_pos_service.dto.request.OrderItemRequest;
 import com.rasahub.order_pos_service.dto.response.OrderResponse;
 import com.rasahub.order_pos_service.entity.Order;
 import com.rasahub.order_pos_service.entity.OrderItem;
+import com.rasahub.order_pos_service.entity.OrderStatusHistory;
 import com.rasahub.order_pos_service.enums.CustomerType;
 import com.rasahub.order_pos_service.enums.OrderChannel;
+import com.rasahub.order_pos_service.enums.OrderStatus;
 import com.rasahub.order_pos_service.enums.OrderType;
 import com.rasahub.order_pos_service.integration.auth.AuthCustomerClient;
 import com.rasahub.order_pos_service.integration.auth.dto.AuthCustomerResponse;
@@ -14,14 +16,19 @@ import com.rasahub.order_pos_service.integration.inventory.ProductInventoryClien
 import com.rasahub.order_pos_service.integration.inventory.dto.ProductVariantResponse;
 import com.rasahub.order_pos_service.repository.OrderItemRepository;
 import com.rasahub.order_pos_service.repository.OrderRepository;
+import com.rasahub.order_pos_service.repository.OrderStatusHistoryRepository;
+import com.rasahub.order_pos_service.service.DailyOrderNumberService;
 import com.rasahub.order_pos_service.service.OrderPricingService;
 import com.rasahub.order_pos_service.service.OrderService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -30,11 +37,17 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
+    private static final ZoneId BUSINESS_ZONE =
+            ZoneId.of("Asia/Colombo");
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final AuthCustomerClient authCustomerClient;
     private final ProductInventoryClient productInventoryClient;
     private final OrderPricingService orderPricingService;
+    private final DailyOrderNumberService dailyOrderNumberService;
+    private final TransactionTemplate transactionTemplate;
 
 
     private record ValidatedOrderItem(
@@ -122,18 +135,39 @@ public class OrderServiceImpl implements OrderService {
             customerType = CustomerType.NEW;
         }
 
-        Long customerId = resolvedCustomer.customerId();
+        return transactionTemplate.execute(transactionStatus -> {
 
-        String customerName = resolvedCustomer.customerName();
+            LocalDate businessDate = getBusinessDate();
 
-        String customerPhone = resolvedCustomer.phone();
+            int orderNumber =
+                    dailyOrderNumberService.generateNextOrderNumber(
+                            request.branchId(),
+                            businessDate
+                    );
 
-        // Order number generation and persistence
-        // will be implemented next.
+            Order savedOrder =
+                    saveOrder(
+                            request,
+                            resolvedCustomer,
+                            customerType,
+                            pricingResult,
+                            businessDate,
+                            orderNumber
+                    );
 
-        throw new UnsupportedOperationException(
-                "Order creation is not implemented yet"
-        );
+            List<OrderItem> savedOrderItems =
+                    saveOrderItems(
+                            savedOrder,
+                            pricingResult.items()
+                    );
+
+            saveInitialOrderStatus(savedOrder);
+
+            return new OrderResponse(
+                    savedOrder,
+                    savedOrderItems
+            );
+        });
     }
 
 
@@ -388,6 +422,130 @@ public class OrderServiceImpl implements OrderService {
                 deliveryFee,
                 grandTotal
         );
+    }
+
+
+    private Order saveOrder(
+            CreateOrderRequest request,
+            AuthCustomerResponse customer,
+            CustomerType customerType,
+            OrderPricingResult pricingResult,
+            LocalDate businessDate,
+            int orderNumber
+    ) {
+
+        Order order = new Order();
+
+        // Branch information
+        order.setBranchId(request.branchId());
+
+        // Customer information
+        order.setCustomerId(customer.customerId());
+        order.setCustomerType(customerType);
+        order.setCustomerName(customer.customerName());
+        order.setCustomerPhone(customer.phone());
+
+        // Order identification
+        order.setOrderNumber(orderNumber);
+        order.setOrderDate(businessDate);
+
+        // Order information
+        order.setChannel(request.channel());
+        order.setOrderType(request.orderType());
+        order.setStatus(OrderStatus.PENDING);
+        order.setScheduledAt(request.scheduledAt());
+
+        // Pricing information
+        order.setSubtotal(pricingResult.subtotal());
+        order.setDiscountTotal(pricingResult.discountTotal());
+        order.setDeliveryFee(pricingResult.deliveryFee());
+        order.setGrandTotal(pricingResult.grandTotal());
+
+        return orderRepository.save(order);
+    }
+
+
+    private List<OrderItem> saveOrderItems(
+            Order savedOrder,
+            List<PricedOrderItem> pricedItems
+    ) {
+
+        List<OrderItem> orderItems = new ArrayList<>();
+
+        for (PricedOrderItem pricedItem : pricedItems) {
+
+            OrderItem orderItem = new OrderItem();
+
+            // Order relationship
+            orderItem.setOrder(savedOrder);
+
+            // Product information
+            orderItem.setProductId(
+                    pricedItem.productId()
+            );
+
+            orderItem.setVariantId(
+                    pricedItem.variant().id()
+            );
+
+            orderItem.setProductName(
+                    pricedItem.variant().productName()
+            );
+
+            orderItem.setVariantName(
+                    pricedItem.variant().name()
+            );
+
+            // Quantity
+            orderItem.setQuantity(
+                    pricedItem.quantity()
+            );
+
+            // Pricing information
+            orderItem.setOriginalUnitPrice(
+                    pricedItem.originalUnitPrice()
+            );
+
+            orderItem.setDiscountAmount(
+                    pricedItem.discountAmount()
+            );
+
+            orderItem.setFinalUnitPrice(
+                    pricedItem.finalUnitPrice()
+            );
+
+            orderItem.setLineTotal(
+                    pricedItem.lineTotal()
+            );
+
+            orderItems.add(orderItem);
+        }
+
+        return orderItemRepository.saveAll(orderItems);
+    }
+
+
+    private void saveInitialOrderStatus(
+            Order savedOrder
+    ) {
+
+        OrderStatusHistory history = new OrderStatusHistory();
+
+        history.setOrder(savedOrder);
+
+        history.setPreviousStatus(null);
+
+        history.setNewStatus(savedOrder.getStatus());
+
+        history.setChangedBy(savedOrder.getCreatedBy());
+
+        orderStatusHistoryRepository.save(history);
+    }
+
+
+    private LocalDate getBusinessDate() {
+
+        return LocalDate.now(BUSINESS_ZONE);
     }
 
 

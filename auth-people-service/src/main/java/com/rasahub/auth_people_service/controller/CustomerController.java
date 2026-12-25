@@ -16,6 +16,7 @@ import com.rasahub.auth_people_service.dto.customer.PosCustomerLookupRequest;
 import com.rasahub.auth_people_service.dto.customer.PosCustomerLookupResponse;
 import com.rasahub.auth_people_service.dto.customer.PosCustomerCreateRequest;
 
+
 @RestController
 @RequestMapping("/api/v1/customers")
 public class CustomerController {
