@@ -34,4 +34,9 @@ public interface OrderRepository
             Long customerId,
             Pageable pageable
     );
+
+    Optional<Order> findByIdAndBranchId(
+            Long id,
+            Long branchId
+    );
 }

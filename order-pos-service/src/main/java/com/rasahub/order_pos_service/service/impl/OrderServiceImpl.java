@@ -25,7 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-
+import com.rasahub.order_pos_service.security.CurrentUserService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -48,6 +48,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderPricingService orderPricingService;
     private final DailyOrderNumberService dailyOrderNumberService;
     private final TransactionTemplate transactionTemplate;
+    private final CurrentUserService currentUserService;
 
 
     private record ValidatedOrderItem(
@@ -88,6 +89,11 @@ public class OrderServiceImpl implements OrderService {
 
         validateCreateOrderRequest(request);
 
+        // Validate POS staff role and branch access
+        currentUserService.validatePosBranchAccess(
+                request.branchId()
+        );
+
         Optional<AuthCustomerResponse> customer =
                 resolveCustomer(request, staffJwt);
 
@@ -96,6 +102,7 @@ public class OrderServiceImpl implements OrderService {
 
         // Delivery fee integration will be implemented later.
         if (request.orderType() == OrderType.DELIVERY) {
+
             throw new UnsupportedOperationException(
                     "Delivery fee calculation is not implemented yet"
             );
@@ -461,6 +468,11 @@ public class OrderServiceImpl implements OrderService {
         order.setDeliveryFee(pricingResult.deliveryFee());
         order.setGrandTotal(pricingResult.grandTotal());
 
+        // Authenticated staff information
+        order.setCreatedBy(
+                currentUserService.getCurrentAccountId()
+        );
+
         return orderRepository.save(order);
     }
 
@@ -575,22 +587,44 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long orderId) {
 
+        // Validate order ID
         if (orderId == null || orderId <= 0) {
+
             throw new IllegalArgumentException(
                     "Valid order ID is required"
             );
         }
 
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Order not found with ID: " + orderId
-                ));
+        // Get authenticated staff branch ID
+        Long branchId =
+                currentUserService.getCurrentBranchId();
 
-        List<OrderItem> items =
-                orderItemRepository.findByOrderIdOrderByIdAsc(
-                        orderId
+        // Validate staff role and branch assignment
+        currentUserService.validatePosBranchAccess(
+                branchId
+        );
+
+        // Retrieve order belonging to the authenticated branch
+        Order order =
+                orderRepository.findByIdAndBranchId(
+                        orderId,
+                        branchId
+                ).orElseThrow(
+                        () -> new EntityNotFoundException(
+                                "Order not found with ID: " + orderId
+                        )
                 );
 
-        return new OrderResponse(order, items);
+        // Retrieve order items
+        List<OrderItem> items =
+                orderItemRepository.findByOrderIdOrderByIdAsc(
+                        order.getId()
+                );
+
+        // Return order response
+        return new OrderResponse(
+                order,
+                items
+        );
     }
 }
