@@ -4,15 +4,16 @@ import Footer from '../components/Footer';
 
 function CustomerLayout() {
     return (
-        <>
+        <div className="customer-layout">
+            <a className="skip-link" href="#customer-main">Skip to content</a>
             <Navbar />
 
-            <main>
+            <main className="customer-main" id="customer-main" tabIndex={-1}>
                 <Outlet />
             </main>
 
             <Footer />
-        </>
+        </div>
     );
 }
 

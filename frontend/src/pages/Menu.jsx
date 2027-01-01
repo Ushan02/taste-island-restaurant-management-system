@@ -1,9 +1,11 @@
 function Menu() {
     return (
-        <div>
-            <h1>Our Menu</h1>
-            <p>Explore our delicious food.</p>
-        </div>
+        <section className="menu-page">
+            <div className="customer-container">
+                <h1>Our Menu</h1>
+                <p>Explore our delicious food.</p>
+            </div>
+        </section>
     );
 }
 
