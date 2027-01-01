@@ -1,0 +1,117 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap');
+
+:root {
+    --color-primary: #1b4332;
+    --color-secondary: #c64a00;
+    --color-accent: #ffb703;
+    --color-background: #fff8f0;
+    --color-background-alt: #f1eee3;
+    --color-surface: #fff;
+    --color-text: #17211b;
+    --color-muted: #657168;
+    --color-border: #e4e0d7;
+    --color-secondary-dark: #a83b00;
+    --color-focus: var(--color-secondary-dark);
+
+    --font-heading: 'Playfair Display', Georgia, serif;
+    --font-body: 'DM Sans', Arial, sans-serif;
+    --font-label: 0.6875rem;
+    --font-small: 0.8125rem;
+    --font-base: 0.9375rem;
+    --font-lead: 1.125rem;
+    --font-h1: clamp(2.75rem, 6.5vw, 6.125rem);
+    --font-h2: clamp(2rem, 4vw, 3.375rem);
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --weight-bold: 700;
+    --leading-body: 1.65;
+    --leading-heading: 1.13;
+    --leading-action: 1.25;
+
+    --space-xs: 0.5rem;
+    --space-sm: 0.75rem;
+    --space-md: 1.375rem;
+    --space-lg: 2rem;
+    --space-xl: 3.375rem;
+    --space-section: 5.125rem;
+    --container-width: 75rem;
+    --container-gutter: 2rem;
+    --radius-action: 5px;
+    --radius-card: 8px;
+    --radius-banner: 10px;
+    --shadow-card: 0 3px 12px #17211b0c;
+    --shadow-hover: 0 9px 24px #17211b18;
+    --duration-fast: 200ms;
+    --duration-image: 500ms;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+.customer-layout {
+    background: var(--color-background);
+    color: var(--color-text);
+    font: var(--font-base)/var(--leading-body) var(--font-body);
+}
+
+.customer-layout :where(h1, h2, h3, p, blockquote) {
+    margin: 0 0 var(--space-sm);
+}
+
+.customer-layout :where(h1, h2, h3) {
+    line-height: var(--leading-heading);
+}
+
+.customer-layout :where(h1, h2) {
+    font-family: var(--font-heading);
+    font-weight: var(--weight-semibold);
+}
+
+.customer-layout :where(h1) {
+    font-size: var(--font-h1);
+    letter-spacing: -0.045em;
+}
+
+.customer-layout :where(h2) {
+    font-size: var(--font-h2);
+    letter-spacing: -0.035em;
+}
+
+.customer-layout :where(p) {
+    color: var(--color-muted);
+}
+
+.customer-layout :where(a) {
+    color: inherit;
+    text-decoration: none;
+}
+
+.customer-layout :where(button, input, select, textarea) {
+    font: inherit;
+}
+
+.customer-layout img {
+    display: block;
+    max-width: 100%;
+}
+
+.customer-layout img[hidden] {
+    display: none;
+}
+
+.customer-layout :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .customer-layout {
+        --duration-fast: 0s;
+        --duration-image: 0s;
+    }
+}
