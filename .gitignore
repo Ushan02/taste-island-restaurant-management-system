@@ -24,3 +24,6 @@ application-secrets.properties
 
 *.tmp
 *.temp
+
+# Generated frontend archive
+/frontend.zip
